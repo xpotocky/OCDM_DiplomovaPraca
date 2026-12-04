@@ -1,0 +1,782 @@
+options:
+  parameters:
+    alias: ''
+    author: Tomas Potocky
+    catch_exceptions: 'True'
+    comment: 'OCDM TX -> blokovy Rayleigh kanal -> RX ZF/MMSE
+
+      prepis Python simulacie (Transmitter/Channel/Receiver.py)'
+    copyright: ''
+    description: OCDM ZF/MMSE simulacia s dokonalym CSI
+    gen_linking: dynamic
+    generate_options: qt_gui
+    generator_class_name: PythonQtGuiGenerator
+    generator_module: gnuradio.grc.workflows.python_qt_gui
+    hier_block_src_path: '.:'
+    id: OCDM_ZF_MMSE
+    max_nouts: '0'
+    output_language: python
+    qt_qss_theme: ''
+    realtime_scheduling: ''
+    run: 'True'
+    run_command: '{python} -u {filename}'
+    thread_safe_setters: ''
+    title: OCDM ZF / MMSE (Python simulacia v GRC)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 8
+    - 8
+    rotation: 0
+    state: enabled
+blocks:
+- name: samp_rate
+  id: variable
+  parameters:
+    value: 5e5
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 200
+    - 8
+    rotation: 0
+    state: enabled
+- name: N
+  id: variable
+  parameters:
+    value: '64'
+    comment: pocet subnosnych (DFnT velkost)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 300
+    - 8
+    rotation: 0
+    state: enabled
+- name: C
+  id: variable
+  parameters:
+    value: '4'
+    comment: dlzka cyklickeho prefixu (C >= L-1)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 380
+    - 8
+    rotation: 0
+    state: enabled
+- name: L
+  id: variable
+  parameters:
+    value: '4'
+    comment: dlzka kanala (pocet odbociek)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 460
+    - 8
+    rotation: 0
+    state: enabled
+- name: P
+  id: variable
+  parameters:
+    value: N + C
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 540
+    - 8
+    rotation: 0
+    state: enabled
+- name: M
+  id: variable
+  parameters:
+    value: '16'
+    comment: 'QAM rad: 4, 16 alebo 64
+
+      (zmena = restart flowgraphu)'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 620
+    - 8
+    rotation: 0
+    state: enabled
+- name: blocks_per_channel
+  id: variable
+  parameters:
+    value: '100'
+    comment: 'novy kanal kazdych X blokov
+
+      (ako Block_Num v ocdm.py)'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 700
+    - 8
+    rotation: 0
+    state: enabled
+- name: snr_db
+  id: variable_qtgui_range
+  parameters:
+    gui_hint: 0, 0, 1, 1
+    label: SNR [dB]
+    min_len: '200'
+    orient: QtCore.Qt.Horizontal
+    rangeType: float
+    start: '0'
+    step: '1'
+    stop: '40'
+    value: '20'
+    widget: counter_slider
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 900
+    - 8
+    rotation: 0
+    state: enabled
+- name: eq_mode
+  id: variable_qtgui_chooser
+  parameters:
+    gui_hint: 0, 1, 1, 1
+    label: Ekvalizer
+    label0: MMSE
+    label1: Zero-Forcing (ZF)
+    label2: ''
+    label3: ''
+    label4: ''
+    labels: '[]'
+    num_opts: '2'
+    option0: '"MMSE"'
+    option1: '"ZF"'
+    option2: '2'
+    option3: '3'
+    option4: '4'
+    options: '[0, 1, 2]'
+    orient: Qt.QVBoxLayout
+    type: string
+    value: '"MMSE"'
+    widget: combo_box
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 1060
+    - 8
+    rotation: 0
+    state: enabled
+- name: reset_error_counters
+  id: variable_qtgui_push_button
+  parameters:
+    gui_hint: 0, 2, 1, 1
+    label: Reset Error Counters
+    pressed: 'True'
+    released: 'False'
+    type: bool
+    value: 'False'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 1240
+    - 8
+    rotation: 0
+    state: enabled
+- name: analog_random_source_x_0
+  id: analog_random_source_x
+  parameters:
+    max: '2'
+    min: '0'
+    num_samps: 2**16
+    repeat: 'True'
+    type: byte
+    comment: nahodne bity 0/1
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 16
+    - 200
+    rotation: 0
+    state: enabled
+- name: epy_qam_mod
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\n\nclass blk(gr.decim_block):\n    \"\"\"\n    QAM modulator (ako Transmitter.py + qam_utils.qammod).\n    Vstup: bity (0/1, MSB first), vystup: QAM symboly s jednotkovym vykonom.\n    Gray mapovanie zhodne s MATLAB qammod.\n    \"\"\"\n    def __init__(self, M=16):\n        self.M = int(M)\n        self.k = int(np.log2(self.M))\n        sq = int(np.sqrt(self.M))\n        kh = self.k // 2\n        x = np.arange(self.M)\n        col = self._gray2bin(x >> kh)\n        row = self._gray2bin(x & (sq - 1))\n        pts = (2 * col - (sq - 1)) + 1j * ((sq - 1) - 2 * row)\n        self.table = (pts / np.sqrt(2 * (self.M - 1) / 3)).astype(np.complex64)\n        self.weights = (1 << np.arange(self.k - 1, -1, -1)).astype(np.int64)\n        gr.decim_block.__init__(\n            self,\n            name='OCDM QAM Mod',\n            in_sig=[np.uint8],\n            out_sig=[np.complex64],\n            decim=self.k,\n        )\n\n    @staticmethod\n\
+      \    def _gray2bin(g):\n        b = g.copy()\n        shift = g >> 1\n        while np.any(shift):\n            b ^= shift\n            shift >>= 1\n        return b\n\n    def work(self, input_items, output_items):\n        out = output_items[0]\n        n = len(out)\n        bits = input_items[0][:n * self.k].reshape(n, self.k).astype(np.int64)\n        idx = bits @ self.weights\n        out[:] = self.table[idx]\n        return n\n"
+    M: M
+    comment: 'Transmitter.py: bity -> QAM (Gray, jednotkovy vykon)'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 240
+    - 200
+    rotation: 0
+    state: enabled
+- name: blocks_stream_to_vector_0
+  id: blocks_stream_to_vector
+  parameters:
+    num_items: N
+    type: complex
+    vlen: '1'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 440
+    - 200
+    rotation: 0
+    state: enabled
+- name: epy_ocdm_tx
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\n\nclass blk(gr.sync_block):\n    \"\"\"\n    OCDM TX (ako Transmitter.py): IDFnT + cyklicky prefix.\n    Vstup: vektor N QAM symbolov, vystup: vektor P = N + C vzoriek.\n    \"\"\"\n    def __init__(self, N=64, C=4):\n        self.N = int(N)\n        self.C = int(C)\n        m = np.arange(1, self.N + 1)[:, None]\n        n = np.arange(1, self.N + 1)[None, :]\n        shift = 0.0 if self.N % 2 == 0 else 0.5\n        dfnt = np.sqrt(1 / self.N) * np.exp(-1j * np.pi / 4) * np.exp(1j * np.pi * (m - n + shift) ** 2 / self.N)\n        self.IDFnT = dfnt.conj().T.astype(np.complex64)\n        gr.sync_block.__init__(\n            self,\n            name='OCDM TX (IDFnT + CP)',\n            in_sig=[(np.complex64, self.N)],\n            out_sig=[(np.complex64, self.N + self.C)],\n        )\n\n    def work(self, input_items, output_items):\n        x = input_items[0]\n        out = output_items[0]\n        s = x @ self.IDFnT.T        \
+      \    # kazdy riadok: IDFnT @ x\n        out[:, :self.C] = s[:, self.N - self.C:]\n        out[:, self.C:] = s\n        return len(out)\n"
+    N: N
+    C: C
+    comment: 'Transmitter.py: IDFnT + CP'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 640
+    - 200
+    rotation: 0
+    state: enabled
+- name: blocks_throttle2_0
+  id: blocks_throttle2
+  parameters:
+    ignoretag: 'True'
+    limit: auto
+    maximum: '0.1'
+    samples_per_second: samp_rate / P
+    type: complex
+    vlen: P
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 860
+    - 200
+    rotation: 0
+    state: enabled
+- name: epy_ocdm_channel
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\n\nclass blk(gr.sync_block):\n    \"\"\"\n    OCDM blokovy viaccestny kanal (ako Channel.py).\n    Rayleigh kanal s L odbockami, novy kanal kazdych blocks_per_channel blokov,\n    medziblokova interferencia (H1) z predchadzajuceho bloku a AWGN podla SNR.\n    Port 0: prijaty vektor P = N + C\n    Port 1: frekvencna odozva kanala diag(D) dlzky N (dokonale CSI pre RX)\n    \"\"\"\n    def __init__(self, N=64, C=4, L=4, snr_db=20.0, blocks_per_channel=100, seed=0):\n        self.N = int(N)\n        self.C = int(C)\n        self.P = self.N + self.C\n        self.L = int(L)\n        self.snr_db = float(snr_db)\n        self.blocks_per_channel = max(1, int(blocks_per_channel))\n        self.rng = np.random.default_rng(None if int(seed) == 0 else int(seed))\n        self.prev = np.zeros(self.P, dtype=np.complex64)\n        self.count = 0\n        self._new_channel()\n        gr.sync_block.__init__(\n            self,\n           \
+      \ name='OCDM Block Channel',\n            in_sig=[(np.complex64, self.P)],\n            out_sig=[(np.complex64, self.P), (np.complex64, self.N)],\n        )\n\n    def _new_channel(self):\n        L = self.L\n        self.h = (1 / np.sqrt(2 * L)) * (self.rng.standard_normal(L) + 1j * self.rng.standard_normal(L))\n        self.d = np.fft.fft(self.h, self.N).astype(np.complex64)\n\n    def work(self, input_items, output_items):\n        x = input_items[0]\n        y = output_items[0]\n        dout = output_items[1]\n        snr = 10 ** (self.snr_db / 10)\n        sigma = 1 / np.sqrt(snr)\n        for i in range(len(x)):\n            if self.count > 0 and self.count % self.blocks_per_channel == 0:\n                self._new_channel()\n            self.count += 1\n            cur = x[i]\n            # H0 @ cur + H1 @ prev  ==  posledne P vzorky konvolucie [prev, cur] * h\n            full = np.convolve(np.concatenate((self.prev, cur)), self.h)\n            noise = (np.sqrt(2) / 2) * (self.rng.standard_normal(self.P)\
+      \ + 1j * self.rng.standard_normal(self.P))\n            y[i] = full[self.P:2 * self.P] + sigma * noise\n            dout[i] = self.d\n            self.prev = cur.copy()\n        return len(x)\n"
+    N: N
+    C: C
+    L: L
+    snr_db: snr_db
+    blocks_per_channel: blocks_per_channel
+    seed: '0'
+    comment: 'Channel.py: Rayleigh kanal (H0 + H1) + AWGN
+
+      port 1 = diag(D) -> dokonale CSI'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 240
+    - 380
+    rotation: 0
+    state: enabled
+- name: epy_ocdm_rx
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\n\nclass blk(gr.sync_block):\n    \"\"\"\n    OCDM RX (ako Receiver.py): odstranenie CP, FFT, kompenzacia Zadoff-Chu (Y),\n    ekvalizacia ZF / MMSE s dokonalym CSI a IFFT.\n    Port 0: prijaty vektor P = N + C\n    Port 1: diag(D) z kanala (dlzka N)\n    Vystup: ekvalizovane QAM symboly (vektor N, jednotkovy vykon)\n    \"\"\"\n    def __init__(self, N=64, C=4, eq_mode='MMSE', snr_db=20.0):\n        self.N = int(N)\n        self.C = int(C)\n        self.eq_mode = str(eq_mode)\n        self.snr_db = float(snr_db)\n        N = self.N\n        a = np.arange(N)[:, None]\n        b = np.arange(N)[None, :]\n        self.IFFT = (np.exp(1j * 2 * np.pi * a * b / N) / np.sqrt(N)).astype(np.complex64)\n        self.FFT = np.conj(self.IFFT)\n        k = np.arange(1, N + 1)\n        y = np.zeros(N, dtype=np.complex128)\n        if N % 2 == 0:\n            y[N - k] = np.exp(-1j * np.pi * k ** 2 / N)\n        else:\n            y[N - k]\
+      \ = np.exp(-1j * np.pi * k * (k + 1) / N)\n        self.Y = y.astype(np.complex64)\n        gr.sync_block.__init__(\n            self,\n            name='OCDM RX (ZF / MMSE)',\n            in_sig=[(np.complex64, N + self.C), (np.complex64, N)],\n            out_sig=[(np.complex64, N)],\n        )\n\n    def work(self, input_items, output_items):\n        r = input_items[0][:, self.C:]          # R: odstranenie CP\n        d = input_items[1]\n        out = output_items[0]\n        s3 = r @ self.FFT.T                      # FFT @ r\n        if self.eq_mode == 'ZF':\n            g = 1.0 / np.where(np.abs(d) < 1e-12, 1e-12, d)\n        else:\n            snr = 10 ** (self.snr_db / 10)\n            g = np.conj(d) / (np.abs(d) ** 2 + 1.0 / snr)\n        s4 = g * self.Y * s3                     # G @ Y @ s3 (obe diagonalne)\n        out[:] = s4 @ self.IFFT.T                # IFFT @ s4\n        return len(out)\n"
+    N: N
+    C: C
+    eq_mode: eq_mode
+    snr_db: snr_db
+    comment: 'Receiver.py: CP removal, FFT, Y, ZF/MMSE, IFFT'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 520
+    - 380
+    rotation: 0
+    state: enabled
+- name: blocks_vector_to_stream_0
+  id: blocks_vector_to_stream
+  parameters:
+    num_items: N
+    type: complex
+    vlen: '1'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 760
+    - 400
+    rotation: 0
+    state: enabled
+- name: epy_qam_demod
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\n\nclass blk(gr.interp_block):\n    \"\"\"\n    QAM demodulator (ako Receiver.py + qam_utils.qamdemod).\n    Vstup: QAM symboly s jednotkovym vykonom, vystup: bity (0/1, MSB first).\n    \"\"\"\n    def __init__(self, M=16):\n        self.M = int(M)\n        self.k = int(np.log2(self.M))\n        self.sq = int(np.sqrt(self.M))\n        self.scale = np.sqrt(2 * (self.M - 1) / 3)\n        self.shifts = np.arange(self.k - 1, -1, -1)\n        gr.interp_block.__init__(\n            self,\n            name='OCDM QAM Demod',\n            in_sig=[np.complex64],\n            out_sig=[np.uint8],\n            interp=self.k,\n        )\n\n    def work(self, input_items, output_items):\n        out = output_items[0]\n        n = len(out) // self.k\n        y = input_items[0][:n] * self.scale\n        sq, kh = self.sq, self.k // 2\n        col = np.clip(np.round((y.real + (sq - 1)) / 2), 0, sq - 1).astype(np.int64)\n        row = np.clip(np.round(((sq\
+      \ - 1) - y.imag) / 2), 0, sq - 1).astype(np.int64)\n        sym = ((col ^ (col >> 1)) << kh) | (row ^ (row >> 1))\n        bits = (sym[:, None] >> self.shifts[None, :]) & 1\n        out[:n * self.k] = bits.reshape(-1).astype(np.uint8)\n        return n * self.k\n"
+    M: M
+    comment: 'Receiver.py: QAM -> bity'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 960
+    - 400
+    rotation: 0
+    state: enabled
+- name: epy_ber
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\n\nclass blk(gr.sync_block):\n    \"\"\"\n    Pocitadlo chyb: Bit Errors, BER, Total Bits.\n    Vstup 0: vyslane bity, vstup 1: prijate bity.\n    Tlacidlo Reset (restart=True) vynuluje pocitadla.\n    \"\"\"\n    def __init__(self, restart=False, skip_bits=0):\n        self.errors = 0\n        self.total = 0\n        self.restart = restart\n        self.skip_bits = int(skip_bits)\n        self.skipped = 0\n        gr.sync_block.__init__(\n            self,\n            name='Errors-BER-Bits',\n            in_sig=[np.uint8, np.uint8],\n            out_sig=[np.float32, np.float32, np.float32],\n        )\n\n    def work(self, input_items, output_items):\n        a, b = input_items[0], input_items[1]\n        n = len(a)\n        if self.restart:\n            self.errors = 0\n            self.total = 0\n        start = 0\n        if self.skipped < self.skip_bits:\n            start = min(n, self.skip_bits - self.skipped)\n   \
+      \         self.skipped += start\n        if n > start:\n            self.errors += int(np.count_nonzero(a[start:] != b[start:]))\n            self.total += n - start\n        ber = self.errors / self.total if self.total else 0.0\n        output_items[0][:] = self.errors\n        output_items[1][:] = ber\n        output_items[2][:] = self.total\n        return n\n"
+    restart: reset_error_counters
+    skip_bits: '0'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 1160
+    - 300
+    rotation: 0
+    state: enabled
+- name: blocks_vector_to_stream_1
+  id: blocks_vector_to_stream
+  parameters:
+    num_items: P
+    type: complex
+    vlen: '1'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 1080
+    - 200
+    rotation: 0
+    state: enabled
+- name: qtgui_const_sink_x_0
+  id: qtgui_const_sink_x
+  parameters:
+    autoscale: 'False'
+    axislabels: 'True'
+    grid: 'True'
+    gui_hint: 2, 0, 1, 1
+    legend: 'False'
+    name: '"RX konstelacia (po ekvalizacii)"'
+    nconnections: '1'
+    size: '1024'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: complex
+    update_time: '0.10'
+    xmax: '1.5'
+    xmin: '-1.5'
+    ymax: '1.5'
+    ymin: '-1.5'
+    alpha1: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    alpha10: '1.0'
+    color1: '"blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
+    color10: '"dark blue"'
+    label1: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    label10: ''
+    marker1: '0'
+    marker2: '0'
+    marker3: '0'
+    marker4: '0'
+    marker5: '0'
+    marker6: '0'
+    marker7: '0'
+    marker8: '0'
+    marker9: '0'
+    marker10: '0'
+    style1: '0'
+    style2: '0'
+    style3: '0'
+    style4: '0'
+    style5: '0'
+    style6: '0'
+    style7: '0'
+    style8: '0'
+    style9: '0'
+    style10: '0'
+    width1: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    width10: '1'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 960
+    - 520
+    rotation: 0
+    state: enabled
+- name: qtgui_freq_sink_x_0
+  id: qtgui_freq_sink_x
+  parameters:
+    autoscale: 'False'
+    average: '0.05'
+    axislabels: 'True'
+    bw: samp_rate
+    ctrlpanel: 'False'
+    fc: '0'
+    fftsize: '1024'
+    freqhalf: 'True'
+    grid: 'True'
+    gui_hint: 2, 1, 1, 2
+    label: Relative Gain
+    legend: 'False'
+    name: '"OCDM spektrum - TX"'
+    nconnections: '1'
+    norm_window: 'False'
+    showports: 'False'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_tag: '""'
+    type: complex
+    units: dB
+    update_time: '0.10'
+    wintype: window.WIN_BLACKMAN_hARRIS
+    ymax: '10'
+    ymin: '-80'
+    alpha1: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    alpha10: '1.0'
+    color1: '"blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
+    color10: '"dark blue"'
+    label1: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    label10: ''
+    width1: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    width10: '1'
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 1280
+    - 180
+    rotation: 0
+    state: enabled
+- name: qtgui_number_sink_0
+  id: qtgui_number_sink
+  parameters:
+    autoscale: 'False'
+    avg: '0'
+    graph_type: qtgui.NUM_GRAPH_NONE
+    gui_hint: 1, 0, 1, 3
+    max: '1'
+    min: '-1'
+    name: '""'
+    nconnections: '3'
+    type: float
+    update_time: '0.20'
+    color1: ("black", "black")
+    color2: ("black", "black")
+    color3: ("black", "black")
+    color4: ("black", "black")
+    color5: ("black", "black")
+    color6: ("black", "black")
+    color7: ("black", "black")
+    color8: ("black", "black")
+    color9: ("black", "black")
+    color10: ("black", "black")
+    factor1: '1'
+    factor2: '1'
+    factor3: '1'
+    factor4: '1'
+    factor5: '1'
+    factor6: '1'
+    factor7: '1'
+    factor8: '1'
+    factor9: '1'
+    factor10: '1'
+    label1: Bit Errors
+    label2: BER
+    label3: Total Bits
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    label10: ''
+    unit1: ''
+    unit2: ''
+    unit3: ''
+    unit4: ''
+    unit5: ''
+    unit6: ''
+    unit7: ''
+    unit8: ''
+    unit9: ''
+    unit10: ''
+    affinity: ''
+    alias: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 1400
+    - 300
+    rotation: 0
+    state: enabled
+- name: snippet_0
+  id: snippet
+  parameters:
+    code: "from PyQt5 import QtWidgets\napp = QtWidgets.QApplication.instance()\nif app is not None:\n    app.setStyleSheet(\"QWidget { font-size: 16px; }\")\n"
+    priority: '0'
+    section: main_after_init
+    comment: ''
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate:
+    - 1400
+    - 8
+    rotation: 0
+    state: enabled
+connections:
+- - analog_random_source_x_0
+  - '0'
+  - epy_qam_mod
+  - '0'
+- - analog_random_source_x_0
+  - '0'
+  - epy_ber
+  - '0'
+- - epy_qam_mod
+  - '0'
+  - blocks_stream_to_vector_0
+  - '0'
+- - blocks_stream_to_vector_0
+  - '0'
+  - epy_ocdm_tx
+  - '0'
+- - epy_ocdm_tx
+  - '0'
+  - blocks_throttle2_0
+  - '0'
+- - blocks_throttle2_0
+  - '0'
+  - epy_ocdm_channel
+  - '0'
+- - blocks_throttle2_0
+  - '0'
+  - blocks_vector_to_stream_1
+  - '0'
+- - blocks_vector_to_stream_1
+  - '0'
+  - qtgui_freq_sink_x_0
+  - '0'
+- - epy_ocdm_channel
+  - '0'
+  - epy_ocdm_rx
+  - '0'
+- - epy_ocdm_channel
+  - '1'
+  - epy_ocdm_rx
+  - '1'
+- - epy_ocdm_rx
+  - '0'
+  - blocks_vector_to_stream_0
+  - '0'
+- - blocks_vector_to_stream_0
+  - '0'
+  - epy_qam_demod
+  - '0'
+- - blocks_vector_to_stream_0
+  - '0'
+  - qtgui_const_sink_x_0
+  - '0'
+- - epy_qam_demod
+  - '0'
+  - epy_ber
+  - '1'
+- - epy_ber
+  - '0'
+  - qtgui_number_sink_0
+  - '0'
+- - epy_ber
+  - '1'
+  - qtgui_number_sink_0
+  - '1'
+- - epy_ber
+  - '2'
+  - qtgui_number_sink_0
+  - '2'
+metadata:
+  file_format: 1
+  grc_version: 3.10.12.0
